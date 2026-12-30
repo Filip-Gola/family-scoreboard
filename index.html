@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family Scoreboard</title>
+<meta name="claude:search" content="Počítadlo skóre pre kartové hry, zatiaľ žolík pre 2 až 5 hráčov. Zapisujú sa body po každom kole, na konci sa vyhodnotí víťaz a zobrazia sa štatistiky. Card game score keeper, rummy scorecard.">
+<style>
+:root{--bg:#f4f1ea;--card:#fff;--tx:#1f2420;--mut:#6b716c;--ac:#1d6b4a;--acTx:#fff;--line:#ddd8cc;--bad:#b3372f}
+@media (prefers-color-scheme:dark){:root{--bg:#131815;--card:#1d2420;--tx:#e8ebe7;--mut:#98a29b;--ac:#4cbf8b;--acTx:#08130d;--line:#323b35;--bad:#ef7d73}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px 14px 40px}
+h1{font-size:1.4rem;margin:4px 0 14px}h2{font-size:1.05rem;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+button,input,textarea{font:inherit;color:inherit}textarea{background:var(--bg);border:1px solid var(--line);border-radius:10px;font:12px monospace;margin-bottom:8px}
+button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 14px;cursor:pointer;min-height:44px}
+button.p{background:var(--ac);color:var(--acTx);border-color:var(--ac);font-weight:600}
+button.on{border-color:var(--ac);box-shadow:inset 0 0 0 2px var(--ac);font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+input[type=text],input[type=number]{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-height:44px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.f{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center;margin-bottom:8px}
+.mut{color:var(--mut);font-size:.9rem}.err{color:var(--bad);min-height:1.3em}
+.sc table{table-layout:fixed}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px 3px;border-bottom:1px solid var(--line);text-align:right;overflow-wrap:anywhere;font-size:.95rem}
+tr[data-a]{cursor:pointer}
+th:first-child,td:first-child{text-align:left}
+.sc th:first-child{width:12%}thead th{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.82rem}.win{color:var(--ac)}.st th:first-child{width:27%}
+tfoot td{font-weight:700;border-bottom:0}
+.mini{min-height:32px;padding:3px 9px;font-size:.85rem}
+label.chk{display:flex;gap:8px;align-items:center;min-height:40px}
+.hero{position:relative;overflow:hidden;text-align:center;color:#fff;border-radius:20px;border:2px solid #e8b931;padding:18px 12px;margin-bottom:14px;background:radial-gradient(circle at 50% 22%,#2f8f66,#14452f 55%,#0a2419);box-shadow:0 8px 24px #0004}
+.kicker{font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:#cfe8da}
+.cup{width:110px;margin:8px auto 0;display:block;filter:drop-shadow(0 0 16px #ffd34d88);animation:pop .7s cubic-bezier(.2,1.6,.4,1) both}
+.hero h1{margin:6px 0 0;font-size:.95rem;letter-spacing:.25em;text-transform:uppercase;color:#ffe27a}
+.champ{font-size:1.9rem;font-weight:800;line-height:1.2;overflow-wrap:anywhere}
+.hero ol{list-style:none;margin:0;padding:0;position:relative}
+.hero .podium{display:flex;align-items:flex-end;justify-content:center;gap:6px;margin-top:18px}
+.podium li{flex:1;min-width:0;max-width:140px;display:flex;flex-direction:column}
+.medal{font-size:1.7rem}.who{font-weight:700;overflow-wrap:anywhere;font-size:.92rem;margin-bottom:4px}
+.step{display:flex;flex-direction:column;justify-content:center;border-radius:10px 10px 0 0;color:#2b2100;font-size:.75rem;animation:rise .6s ease-out both}
+.step b{font-size:1.35rem}
+.r1 .step{height:100px;background:linear-gradient(#ffe27a,#d9a01c)}
+.r2 .step{height:76px;background:linear-gradient(#eef2f5,#aab4bd)}
+.r3 .step{height:60px;background:linear-gradient(#f2bd8b,#b8733d)}
+.rest li{display:flex;justify-content:space-between;gap:8px;margin-top:6px;padding:8px 12px;border-radius:10px;background:#ffffff1a;text-align:left;overflow-wrap:anywhere}
+.confetti i{position:absolute;top:-14px;width:7px;height:12px;opacity:0;animation:fall linear 2 both}
+@keyframes fall{0%{transform:translateY(0) rotate(0);opacity:1}100%{transform:translateY(520px) rotate(540deg);opacity:0}}
+@keyframes pop{from{transform:scale(.2);opacity:0}}
+@keyframes rise{from{height:0;opacity:0}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const KEY='karty-v1';
+// Ďalšie hry sa pridajú sem.
+const GAMES={zolik:{name:'Žolík',min:2,max:5,rounds:10,close:-25,hand:-50}};
+let S={view:'home',match:null,history:[],setup:null,edit:null,draft:null,ask:null};
+try{const d=JSON.parse(localStorage.getItem(KEY));if(d)S=Object.assign(S,d)}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+const app=document.getElementById('app');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function go(v){S.view=v;S.open=null;note='';json='';S.ask=null;render();scrollTo(0,0)}
+
+function totals(m){return m.players.map((_,i)=>m.rounds.reduce((a,r)=>a+r.pts[i],0))}
+function winners(m){const t=totals(m),min=Math.min(...t);return m.players.filter((_,i)=>t[i]===min)}
+function playerStats(matches,name){
+  let n=0,sum=0,closes=0,hand=0,wins=0,played=0;
+  for(const m of matches){
+    const i=m.players.indexOf(name);if(i<0)continue;
+    for(const r of m.rounds){n++;sum+=r.pts[i];if(r.closer===i){closes++;if(r.hand)hand++}}
+    if(m.done){played++;if(winners(m).includes(name))wins++}
+  }
+  return{avg:n?(sum/n).toFixed(1):'–',closes,hand,wins,played}
+}
+function statsTable(matches,names,withWins){
+  const rows=[['Priemer','avg'],['Zavrel','closes'],['Z ruky','hand']];
+  if(withWins)rows.push(['Hry','played'],['Výhry','wins']);
+  const st=names.map(p=>playerStats(matches,p));
+  // Pri viac ako 5 menách v histórii sa tabuľka rozdelí pod seba.
+  let out='';
+  for(let a=0;a<names.length;a+=4){
+    out+=`<div class="sc st"><table><thead><tr><th></th>${names.slice(a,a+4).map(p=>`<th>${esc(p)}</th>`).join('')}</tr></thead><tbody>${rows.map(([l,k])=>`<tr><td>${l}</td>${st.slice(a,a+4).map(x=>`<td>${x[k]}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }
+  return out;
+}
+function scoreTable(m,editable){
+  const t=totals(m),min=Math.min(...t);
+  return `<div class="sc"><table><thead><tr><th>#</th>${m.players.map(p=>`<th>${esc(p)}</th>`).join('')}</tr></thead><tbody>`+
+  m.rounds.map((r,k)=>`<tr ${editable?`data-a="edit" data-v="${k}" tabindex="0"`:''}><td>${k+1}.</td>${r.pts.map((v,i)=>`<td>${r.closer===i?(r.hand?'★':'✓')+(v?' '+v:''):v}</td>`).join('')}</tr>`).join('')+
+  `</tbody><tfoot><tr><td>∑</td>${t.map(v=>`<td class="${m.rounds.length&&v===min?'win':''}">${v}</td>`).join('')}</tr></tfoot></table></div><div class="mut">✓ zavrel · ★ z ruky${editable&&m.rounds.length?' · ťukni na kolo a uprav ho':''}</div>`;
+}
+
+function newDraft(m,k){
+  const r=k==null?null:m.rounds[k];
+  S.edit=k;
+  S.draft=r?{hand:r.hand,raw:r.raw.map((v,i)=>i!==r.closer&&v?String(v):'')}:{hand:false,raw:m.players.map(()=>'')};
+}
+
+const views={
+home(){
+  const m=S.match;
+  return `<h1>🏆 Family Scoreboard</h1><div class="card"><div class="row">
+  <button class="p" data-a="new">Nová hra</button>
+  ${m&&!m.done?'<button data-a="go" data-v="play">Pokračovať</button>':''}
+  <button data-a="go" data-v="history">História</button>
+  <button data-a="go" data-v="stats">Štatistiky</button></div></div>`;
+},
+setup(){
+  const u=S.setup,g=GAMES[u.game];
+  let counts='';for(let n=g.min;n<=g.max;n++)counts+=`<button class="${n===u.count?'on':''}" data-a="count" data-v="${n}">${n}</button>`;
+  return `<h1>Nová hra</h1>
+  <div class="card"><h2>Hra</h2><div class="row">${Object.entries(GAMES).map(([id,x])=>`<button class="${id===u.game?'on':''}" data-a="pick" data-v="${id}">${x.name}</button>`).join('')}</div>
+  <h2 style="margin-top:14px">Počet hráčov</h2><div class="row">${counts}</div></div>
+  <div class="card">${Array.from({length:u.count},(_,i)=>`<div style="margin-bottom:8px"><input type="text" id="n${i}" data-name="${i}" maxlength="12" placeholder="Hráč ${i+1}" aria-label="Meno hráča ${i+1}" value="${esc(u.names[i]||'')}"></div>`).join('')}
+  <div class="f"><label for="rounds">Počet kôl</label><input type="number" id="rounds" min="1" max="100" inputmode="numeric" value="${esc(u.rounds)}"></div>
+  <label class="chk"><input type="checkbox" id="dbl" ${u.double?'checked':''}> Z ruky = body súperov ×2</label></div>
+  ${S.match&&!S.match.done?'<p class="mut">Začatím novej hry sa rozohratá zahodí.</p>':''}
+  <div class="err" role="alert">${esc(u.err||'')}</div>
+  <div class="row"><button data-a="go" data-v="home">← Späť</button><button class="p" data-a="start">Začať hru</button></div>`;
+},
+play(){
+  const m=S.match;if(!m)return views.home();
+  const d=S.draft,editing=S.edit!=null,showForm=editing||m.rounds.length<m.total;
+  const form=!showForm?'':`<div class="card"><h2>${editing?`Úprava kola ${S.edit+1}`:`Kolo ${m.rounds.length+1} z ${m.total}`}</h2>
+  <div class="mut" style="margin-bottom:8px">Zapíš body. Kto zavrel, nechá pole prázdne (dostane -25, z ruky -50).</div>
+  ${m.players.map((p,i)=>`<div class="f"><label for="p${i}">${esc(p)}</label><input type="number" id="p${i}" data-pts="${i}" inputmode="numeric" min="0" placeholder="body" value="${esc(d.raw[i])}"></div>`).join('')}
+  <label class="chk"><input type="checkbox" id="hand" ${d.hand?'checked':''}> Zavrel z ruky</label>
+  <div class="err" role="alert">${esc(d.err||'')}</div>
+  <div class="row"><button class="p" data-a="saveRound">${editing?'Uložiť zmenu':'Zapísať kolo'}</button>${editing?'<button data-a="cancel">Zrušiť</button><button data-a="del">Zmazať kolo</button>':''}</div></div>`;
+  return `<h1>${GAMES[m.game].name} · ${m.rounds.length}/${m.total} kôl</h1>${form}
+  <div class="card">${scoreTable(m,true)}</div>
+  <div class="row"><button data-a="go" data-v="home">← Menu</button>${m.rounds.length?'<button data-a="finish">'+(S.ask==='finish'?'Naozaj vyhodnotiť?':'Vyhodnotiť teraz')+'</button>':''}</div>`;
+},
+result(){
+  const m=S.match;if(!m)return views.home();
+  const w=winners(m),t=totals(m);
+  const order=m.players.map((p,i)=>[p,t[i]]).sort((a,b)=>a[1]-b[1]);
+  const ranked=order.map(([p,v])=>({p,v,rank:1+order.filter(o=>o[1]<v).length}));
+  // Na stupňoch je poradie 2 – 1 – 3.
+  const podium=[ranked[1],ranked[0],ranked[2]].filter(Boolean);
+  const medal=r=>['🥇','🥈','🥉'][r-1]||r+'.';
+  const rest=ranked.slice(3);
+  const confetti=Array.from({length:28},(_,i)=>`<i style="left:${(i*37)%100}%;background:${['#ffd34d','#ff6b6b','#4cd3a5','#6bb6ff','#d99bff'][i%5]};animation-delay:${(i%9)*.22}s;animation-duration:${2.6+(i%4)*.5}s"></i>`).join('');
+  return `<section class="hero"><div class="confetti" aria-hidden="true">${confetti}</div>
+  <div class="kicker">${esc(GAMES[m.game].name)} · ${m.rounds.length} ${m.rounds.length===1?'kolo':m.rounds.length<5?'kolá':'kôl'}</div>
+  <svg class="cup" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="gold" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#fff1a8"/><stop offset=".5" stop-color="#ffc933"/><stop offset="1" stop-color="#c98a0c"/></linearGradient></defs>
+  <path d="M34 22H18c0 22 9 34 24 36M86 22h16c0 22-9 34-24 36" fill="none" stroke="url(#gold)" stroke-width="8" stroke-linecap="round"/>
+  <path d="M32 12h56v30c0 18-12 32-28 32S32 60 32 42z" fill="url(#gold)"/><path d="M54 72h12v18H54z" fill="#c98a0c"/><path d="M40 90h40l5 16H35z" fill="url(#gold)"/>
+  <path d="M60 25l5 10 11 1.5-8 8 2 11-10-5.500-10 5.500 2-11-8-8 11-1.500z" fill="#fff8d6"/></svg>
+  <h1>${w.length>1?'Remíza':'Víťaz'}</h1><div class="champ">${w.map(esc).join(' &amp; ')}</div>
+  <ol class="podium">${podium.map(x=>`<li class="r${Math.min(x.rank,3)}"><span class="medal">${medal(x.rank)}</span><span class="who">${esc(x.p)}</span><span class="step"><b>${x.v}</b>bodov</span></li>`).join('')}</ol>
+  ${rest.length?`<ol class="rest">${rest.map(x=>`<li><span>${x.rank}. ${esc(x.p)}</span><b>${x.v} b.</b></li>`).join('')}</ol>`:''}</section>
+  <div class="card"><h2>Štatistiky</h2>${statsTable([m],m.players,false)}</div>
+  <div class="card">${scoreTable(m,false)}</div>
+  <div class="row"><button class="p" data-a="again">Odveta s rovnakými hráčmi</button><button data-a="go" data-v="stats">Celkové štatistiky</button><button data-a="go" data-v="home">Menu</button></div>`;
+},
+stats(){
+  const h=S.history,names=[...new Set(h.flatMap(m=>m.players))];
+  return `<h1>Celkové štatistiky</h1><div class="card">${h.length?statsTable(h,names,true):'<p class="mut">Zatiaľ nie je dohraná žiadna hra.</p>'}
+  ${h.length?'<p class="mut">Hráči sa párujú podľa mena.</p>':''}</div>
+  <div class="row"><button data-a="go" data-v="home">← Menu</button></div>`;
+},
+history(){
+  const h=S.history;
+  const list=h.map((m,i)=>{
+    const t=totals(m),open=S.open===i;
+    return `<div class="card"><button style="width:100%;text-align:left" data-a="open" data-v="${i}" aria-expanded="${open}"><strong>${esc(GAMES[m.game].name)}</strong> <span class="mut">${m.date?new Date(m.date).toLocaleString('sk-SK',{dateStyle:'medium',timeStyle:'short'}):''}</span><br>🏆 ${winners(m).map(esc).join(', ')} <span class="mut">· ${m.players.map((p,k)=>`${esc(p)} ${t[k]}`).join(' · ')}</span></button>
+    ${open?scoreTable(m,false)+`<div class="row" style="margin-top:8px"><button class="mini" data-a="delGame" data-v="${i}">${S.ask==='del'+i?'Naozaj zmazať?':'Zmazať hru'}</button></div>`:''}</div>`;
+  }).reverse().join('');
+  return `<h1>História</h1>${list||'<div class="card mut">Zatiaľ nie je dohraná žiadna hra.</div>'}
+  <div class="card"><h2>Záloha (JSON)</h2><div class="row">${h.length?'<button data-a="export">Exportovať</button>':''}<button data-a="import">Importovať</button></div>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+  <p class="mut" role="status">${esc(note)}</p>
+  ${json?`<textarea readonly rows="6" style="width:100%" aria-label="JSON na skopírovanie">${esc(json)}</textarea><button data-a="copy">Kopírovať</button>`:''}</div>
+  <div class="row"><button data-a="go" data-v="home">← Menu</button>${h.length?`<button data-a="wipe">${S.ask==='wipe'?'Naozaj vymazať všetko?':'Vymazať históriu'}</button>`:''}</div>`;
+}};
+
+let note='',json='';
+let downloads=null;
+if(window.claude&&claude.use)claude.use('downloads').then(d=>downloads=d,()=>{});
+
+async function exportJson(){
+  const data=JSON.stringify({app:'karty',version:1,history:S.history},null,2);
+  const filename=`karty-${new Date().toISOString().slice(0,10)}.json`;
+  note='';json='';
+  try{
+    if(downloads){await downloads.save({filename,data});note='Export pripravený.'}
+    else if(!window.claude){
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=filename;a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),1000);note='Súbor sa sťahuje.';
+    }else{json=data;note='Sťahovanie tu nie je dostupné, skopíruj text.'}
+  }catch(e){json=data;note='Súbor sa neuložil. Text môžeš skopírovať.'}
+  render();
+}
+
+// Importované údaje sa preberajú len po kontrole, pole po poli.
+function clean(m){
+  if(!m||!Object.hasOwn(GAMES,m.game)||!Array.isArray(m.players)||!Array.isArray(m.rounds))return null;
+  const n=m.players.length,int=v=>Number.isInteger(v)&&v>=0;
+  if(n<GAMES[m.game].min||n>GAMES[m.game].max||!m.players.every(p=>typeof p==='string'&&p&&p.length<=20)||new Set(m.players).size!==n||!m.rounds.length)return null;
+  const g=GAMES[m.game],arr=(a,c)=>Array.isArray(a)&&a.length===n&&a.every((v,i)=>int(v)||(i===c&&(v===g.close||v===g.hand)));
+  if(!m.rounds.every(r=>r&&int(r.closer)&&r.closer<n&&arr(r.pts,r.closer)&&arr(r.raw,r.closer)))return null;
+  return{id:typeof m.id==='string'?m.id:undefined,date:Number.isFinite(m.date)?m.date:undefined,game:m.game,players:m.players.slice(),total:int(m.total)?m.total:m.rounds.length,double:!!m.double,done:true,
+    rounds:m.rounds.map(r=>({closer:r.closer,hand:!!r.hand,raw:r.raw.slice(),pts:r.pts.slice()}))};
+}
+const keyOf=m=>m.id||JSON.stringify([m.game,m.players,m.rounds.map(r=>r.pts)]);
+async function importJson(file){
+  json='';
+  try{
+    const d=JSON.parse(await file.text());
+    if(d.app!=='karty'||!Array.isArray(d.history))throw 0;
+    const seen=new Set(S.history.map(keyOf));let added=0,dup=0,bad=0;
+    for(const x of d.history){
+      const m=clean(x);
+      if(!m)bad++;else if(seen.has(keyOf(m)))dup++;else{seen.add(keyOf(m));S.history.push(m);added++}
+    }
+    S.history.sort((a,b)=>(a.date||0)-(b.date||0));S.open=null;
+    note=`Pridané hry: ${added}. Už existovali: ${dup}. Chybné: ${bad}.`;
+  }catch(e){note='Súbor sa nepodarilo načítať. Vyber JSON exportovaný z tejto stránky.'}
+  render();
+}
+app.addEventListener('change',e=>{if(e.target.id==='file'&&e.target.files[0])importJson(e.target.files[0])});
+
+function render(){app.innerHTML=views[S.view]();save()}
+
+function finish(){
+  const m=S.match;m.done=true;m.date=Date.now();m.id=m.date.toString(36)+Math.random().toString(36).slice(2,8);
+  S.history.push(JSON.parse(JSON.stringify(m)));go('result');
+}
+function start(game,players,total,double){
+  S.match={game,players,total,double,rounds:[],done:false};newDraft(S.match,null);go('play');
+}
+
+app.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset.name!=null)S.setup.names[t.dataset.name]=t.value;
+  else if(t.id==='rounds')S.setup.rounds=t.value;
+  else if(t.id==='dbl')S.setup.double=t.checked;
+  else if(t.id==='hand')S.draft.hand=t.checked;
+  else if(t.dataset.pts!=null)S.draft.raw[t.dataset.pts]=t.value;
+  save();
+});
+
+app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('tr[data-a]'))e.target.click()});
+
+app.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const a=b.dataset.a,v=b.dataset.v,m=S.match;
+  if(a==='go')return go(v);
+  if(a==='new'){const g=GAMES.zolik;S.setup={game:'zolik',count:3,names:[],rounds:g.rounds,double:true};return go('setup')}
+  if(a==='pick')S.setup.game=v;
+  if(a==='count'){S.setup.count=+v;S.setup.err=''}
+  if(a==='start'){
+    const u=S.setup,names=Array.from({length:u.count},(_,i)=>(u.names[i]||'').trim()||`Hráč ${i+1}`),n=Number(u.rounds);
+    if(new Set(names).size!==names.length)u.err='Každý hráč musí mať iné meno.';
+    else if(!Number.isInteger(n)||n<1||n>100)u.err='Počet kôl musí byť celé číslo od 1 do 100.';
+    else return start(u.game,names,n,u.double);
+  }
+  if(a==='saveRound'){
+    const d=S.draft,nums=d.raw.map(x=>Number(x||0)),zero=nums.filter(x=>x===0).length;
+    if(nums.some(x=>!Number.isInteger(x)||x<0))d.err='Body musia byť celé čísla, 0 a viac.';
+    else if(zero!==1)d.err='Práve jeden hráč (kto zavrel) má mať prázdne pole.';
+    else{
+      const closer=nums.indexOf(0),g=GAMES[m.game],raw=nums;
+      raw[closer]=d.hand?g.hand:g.close;
+      const r={closer,hand:d.hand,raw,pts:raw.map((x,i)=>i!==closer&&d.hand&&m.double?x*2:x)};
+      if(S.edit==null)m.rounds.push(r);else m.rounds[S.edit]=r;
+      const wasNew=S.edit==null;newDraft(m,null);
+      if(wasNew&&m.rounds.length>=m.total)return finish();
+    }
+  }
+  if(a==='edit'){newDraft(m,+v);render();return scrollTo(0,0)}
+  if(a==='cancel')newDraft(m,null);
+  if(a==='del'){m.rounds.splice(S.edit,1);newDraft(m,null)}
+  if(a==='finish'){if(S.ask==='finish')return finish();S.ask='finish'}else if(a!=='wipe'&&a!=='delGame')S.ask=null;
+  if(a==='wipe'){if(S.ask==='wipe'){S.history=[];S.ask=null}else S.ask='wipe'}
+  if(a==='open'){S.open=S.open===+v?null:+v}
+  if(a==='delGame'){if(S.ask==='del'+v){S.history.splice(+v,1);S.ask=null;S.open=null}else S.ask='del'+v}
+  if(a==='export')return exportJson();
+  if(a==='import')return document.getElementById('file').click();
+  if(a==='copy'){navigator.clipboard.writeText(json).then(()=>{note='Skopírované.';render()},()=>{note='Kopírovanie zlyhalo, označ text ručne.';render()});return}
+  if(a==='again')return start(m.game,m.players.slice(),m.total,m.double);
+  render();
+});
+
+// Po úprave posledného kola môže byť hra plná a ešte nevyhodnotená.
+if(!views[S.view]||S.view==='setup')S.view='home';
+if(S.draft&&!S.draft.raw)S.draft=null;
+if(S.match&&!S.draft)newDraft(S.match,null);
+if(S.match&&S.match.done&&S.view==='play')S.view='result';
+render();
+</script>
+</body>
+</html>
