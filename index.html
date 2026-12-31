@@ -92,7 +92,12 @@ function go(v){S.view=v;S.open=null;note='';json='';S.ask=null;render();scrollTo
 // Lora: maximum bodov v kole podľa nahlásených vyšníkov.
 const loraMax=r=>r.green&&r.acorn?40:r.green?28:r.acorn?24:20;
 // Body kola z kariet: durch a bodky sa prepočítajú tu.
-function loraRound(raw,bodky,green,acorn,greenBy=-1,acornBy=-1,sit=-1){
+// Pri faule dostane vinník maximum, ostatní 0 a bodky neplatia.
+function loraRound(raw,bodky,green,acorn,greenBy=-1,acornBy=-1,sit=-1,foul=-1){
+  if(foul>=0){
+    const pts=raw.map((_,i)=>i===foul?loraMax({green,acorn}):0);
+    return{raw:pts.slice(),bodky:[],green,acorn,greenBy,acornBy,sit,foul,durch:-1,pts};
+  }
   bodky=bodky.filter(i=>i!==sit);
   const max=loraMax({green,acorn}),durch=raw.indexOf(max);
   const pts=raw.map((v,i)=>i===sit?0:durch>=0?(i===durch?0:max):!bodky.includes(i)?v:v===0?-10:v*2);
@@ -112,13 +117,14 @@ function winners(m){
 }
 const over=m=>m.game==='lora'&&totals(m).some(v=>v>GAMES.lora.limit);
 function playerStats(matches,name){
-  const x={n:0,sum:0,closes:0,hand:0,durch:0,said:0,made:0,wins:0,lost:0,played:0};
+  const x={n:0,sum:0,closes:0,hand:0,foul:0,durch:0,said:0,made:0,wins:0,lost:0,played:0};
   for(const m of matches){
     const i=m.players.indexOf(name);if(i<0)continue;
     for(const r of m.rounds){
-      if(r.sit===i)continue;
+      if(r.sit===i&&r.foul!==i)continue;
       x.n++;x.sum+=r.pts[i];
       if(m.game==='lora'){
+        if(r.foul===i)x.foul++;
         if(r.durch===i)x.durch++;
         if(r.durch<0&&r.bodky.includes(i)){x.said++;if(r.raw[i]===0)x.made++}
       }else if(r.closer===i){x.closes++;if(r.hand)x.hand++}
@@ -128,7 +134,7 @@ function playerStats(matches,name){
   return{...x,avg:x.n?(x.sum/x.n).toFixed(1):'–',bodky:`${x.made}/${x.said}`}
 }
 function statsTable(game,matches,names,withWins){
-  const rows=[['Priemer','avg'],...(game==='lora'?[['Durch','durch'],['Bodky','bodky']]:[['Zavrel','closes'],['Z ruky','hand']])];
+  const rows=[['Priemer','avg'],...(game==='lora'?[['Durch','durch'],['Bodky','bodky'],['Fauly','foul']]:[['Zavrel','closes'],['Z ruky','hand']])];
   if(withWins){rows.push(['Hry','played'],['Výhry','wins']);if(game==='lora')rows.push(['Looser','lost'])}
   const st=names.map(p=>playerStats(matches,p));
   // Pri viac ako 4 menách sa tabuľka rozdelí pod seba.
@@ -140,6 +146,7 @@ function statsTable(game,matches,names,withWins){
 }
 function cell(m,r,i){
   const v=r.pts[i];
+  if(m.game==='lora'&&r.foul===i)return `<span class="icons">${ICON.f}</span>${v}`;
   if(m.game==='lora'&&r.sit===i)return `<span class="icons">${ICON.d}</span>–`;
   if(m.game!=='lora')return r.closer===i?(r.hand?ICON.s:'✓')+(v?' '+v:''):v;
   const icons=(r.durch<0&&r.bodky.includes(i)?ICON.b:'')+(r.greenBy===i?ICON.g:'')+(r.acornBy===i?ICON.a:'');
@@ -147,7 +154,7 @@ function cell(m,r,i){
 }
 function scoreTable(m,editable){
   const t=totals(m),min=Math.min(...t),lora=m.game==='lora';
-  const legend=lora?`${m.players.length===5?ICON.d+' dealer čaká · ':''}${ICON.b} bodka · ${ICON.g} zelený · ${ICON.a} žaluďový · ${ICON.s} durch · presne 100 = -20`:`✓ zavrel · ${ICON.s} z ruky`;
+  const legend=lora?`${m.players.length===5?ICON.d+' dealer čaká · ':''}${ICON.b} bodka · ${ICON.g} zelený · ${ICON.a} žaluďový · ${ICON.s} durch · ${ICON.f} faul · presne 100 = -20`:`✓ zavrel · ${ICON.s} z ruky`;
   return `<div class="sc"><table><thead><tr><th>#</th>${m.players.map(p=>`<th>${esc(p)}</th>`).join('')}</tr></thead><tbody>`+
   m.rounds.map((r,k)=>`<tr ${editable?`data-a="edit" data-v="${k}" tabindex="0"`:''}><td>${k+1}.${lora&&r.green&&!(r.greenBy>=0)?ICON.g:''}${lora&&r.acorn&&!(r.acornBy>=0)?ICON.a:''}</td>${r.pts.map((_,i)=>`<td>${cell(m,r,i)}</td>`).join('')}</tr>`).join('')+
   `</tbody><tfoot><tr><td>∑</td>${t.map(v=>`<td class="${lora&&v>GAMES.lora.limit?'lost':m.rounds.length&&v===min?'win':''}">${v}</td>`).join('')}</tr></tfoot></table></div><div class="mut">${legend}${editable&&m.rounds.length?' · ťukni na kolo a uprav ho':''}</div>`;
@@ -156,7 +163,9 @@ function scoreTable(m,editable){
 // Lora: z ručne zadaných hodnôt ('' = nezadané) dopočíta zvyšok.
 // Jediná zadaná 0 (bez čiastočných bodov) je durch: ostatní dostanú maximum.
 function loraDerive(d){
-  const max=loraMax(d),vals=d.raw.map((x,i)=>i===d.sit||x===''?'':Number(x));
+  const max=loraMax(d);
+  if(d.foul>=0)return{max,vals:d.raw.map((_,i)=>i===d.foul?max:i===d.sit?'':0),durch:-1,msg:'',done:true};
+  const vals=d.raw.map((x,i)=>i===d.sit||x===''?'':Number(x));
   const playing=vals.map((_,i)=>i).filter(i=>i!==d.sit);
   const out={max,vals,durch:-1,msg:'',done:false},set=playing.map(i=>vals[i]).filter(v=>v!=='');
   if(set.some(v=>!Number.isInteger(v)||v<0||v>max)){out.msg=`Body musia byť celé čísla od 0 do ${max}.`;return out}
@@ -178,9 +187,10 @@ function loraDerive(d){
 // Pri oboch vyšníkoch (40) je všetko ×2, takže body sú len párne.
 const loraStep=r=>r.green&&r.acorn?2:1;
 const loraRoom=(d,i)=>Math.max(0,loraMax(d)-d.raw.reduce((a,x,j)=>a+(j===i?0:Number(x||0)),0));
-const loraStatus=(m,x)=>x.durch>=0?`Durch: ${m.players[x.durch]}. Ostatní po ${x.max}.`:x.done?`Rozdelených ${x.max} z ${x.max}.`:x.msg;
+const loraStatus=(m,x)=>S.draft.foul>=0?`Faul: ${m.players[S.draft.foul]} dostane ${x.max}, ostatní 0.`:x.durch>=0?`Durch: ${m.players[x.durch]}. Ostatní po ${x.max}.`:x.done?`Rozdelených ${x.max} z ${x.max}.`:x.msg;
 // Ikony hlásení: bodka, list (zelený vyšník), žaluď.
 const ICON={
+  f:'<svg class="ic" viewBox="0 0 24 24" role="img" aria-label="faul"><path d="M9 8h13v4l-6.500 1A6.500 6.500 0 1 1 9 8z" fill="#d64541"/><circle cx="9" cy="14.500" r="2.200" fill="#fff"/><path d="M9 2v3.500M4 3.500l2 3M14 3.500l-2 3" stroke="#d64541" stroke-width="2" stroke-linecap="round"/></svg>',
   s:'<svg class="ic" viewBox="0 0 24 24" role="img" aria-label="hviezda"><path d="M12 1.500l3.1 6.6 7.200.9-5.300 5 1.400 7.200L12 17.600l-6.400 3.600L7 14 1.700 9l7.200-.9z" fill="#f2b600" stroke="#b98500" stroke-width="1" stroke-linejoin="round"/></svg>',
   d:'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="11" height="15" rx="2" transform="rotate(-12 8 12)" fill="#8aa0c8"/><rect x="9" y="4" width="12" height="16" rx="2" fill="#fff" stroke="#555"/><path d="M15 9c1.500-2 4 0 2.500 2L15 14l-2.500-3c-1.500-2 1-4 2.500-2z" fill="#c8342c"/></svg>',
   b:'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg>',
@@ -207,7 +217,7 @@ function newDraft(m,k){
   const r=k==null?null:m.rounds[k],sit=r?r.sit??-1:sitOf(m,m.rounds.length);
   S.edit=k;
   if(m.game==='lora'){
-    S.draft=r?{sit,green:r.green,acorn:r.acorn,greenBy:r.greenBy??-1,acornBy:r.acornBy??-1,bodky:r.bodky.slice(),raw:r.raw.map((v,i)=>r.durch<0?String(v):i===r.durch?'0':'')}:{sit,green:false,acorn:false,greenBy:-1,acornBy:-1,bodky:[],raw:m.players.map(()=>'')};
+    S.draft=r?{sit,foul:r.foul??-1,green:r.green,acorn:r.acorn,greenBy:r.greenBy??-1,acornBy:r.acornBy??-1,bodky:r.bodky.slice(),raw:r.raw.map((v,i)=>r.foul>=0?'':r.durch<0?String(v):i===r.durch?'0':'')}:{sit,foul:-1,green:false,acorn:false,greenBy:-1,acornBy:-1,bodky:[],raw:m.players.map(()=>'')};
     return;
   }
   S.draft=r?{hand:r.hand,raw:r.raw.map((v,i)=>i!==r.closer&&v?String(v):'')}:{hand:false,raw:m.players.map(()=>'')};
@@ -247,8 +257,9 @@ play(){
     <div class="mut">Body z kariet, spolu <strong>${loraMax(d)}</strong>. Ťukni na skóre.</div>
     ${(x=>`<div class="sliders">${m.players.map((p,i)=>`<div class="col${d.raw[i]===''&&x.vals[i]!==''?' auto':''}"><span class="name">${esc(p)}</span>
     <span class="deal">${i===dealer?ICON.d:''}</span>
+    <button class="call${d.foul===i?' on':''}" data-a="foul" data-v="${i}" aria-pressed="${d.foul===i}" aria-label="Faul: ${esc(p)}" title="Faul">${ICON.f}</button>
     ${i===d.sit?'<span class="wait">čaká</span></div>':`    ${[['b','Bodka',d.bodky.includes(i)],['g','Zelený vyšník',d.greenBy===i],['a','Žaluďový vyšník',d.acornBy===i]].map(([k,l,on])=>`<button class="call${on?' on':''}" data-a="call" data-v="${k}${i}" aria-pressed="${on}" aria-label="${l}: ${esc(p)}" title="${l}">${ICON[k]}</button>`).join('')}
-    <button class="score${d.open===i?' on':''}" data-a="score" data-v="${i}" aria-expanded="${d.open===i}" aria-label="Skóre hráča ${esc(p)}">${shown(x.vals[i])}</button>
+    <button class="score${d.open===i?' on':''}" data-a="score" data-v="${i}" ${d.foul>=0?'disabled':''} aria-expanded="${d.open===i}" aria-label="Skóre hráča ${esc(p)}">${shown(x.vals[i])}</button>
     ${d.open===i?`<button class="mini" data-a="step" data-v="1" aria-label="Pridať bod">+</button>
     <input type="range" min="0" max="${x.max}" step="${loraStep(d)}" data-pts="${i}" value="${x.vals[i]||0}" aria-label="Body hráča ${esc(p)}">
     <button class="mini" data-a="step" data-v="-1" aria-label="Ubrať bod">−</button>
@@ -341,7 +352,7 @@ function clean(m){
   const meta={id:typeof m.id==='string'?m.id:undefined,date:Number.isFinite(m.date)?m.date:undefined,game:m.game,players:m.players.slice(),done:true};
   if(m.game==='lora'){
     const ok=r=>r&&Array.isArray(r.raw)&&r.raw.length===n&&r.raw.every(int)&&r.raw.reduce((a,v)=>a+v,0)===loraMax(r)&&Array.isArray(r.bodky)&&r.bodky.every(i=>int(i)&&i<n)&&new Set(r.bodky).size===r.bodky.length;
-    return m.rounds.every(ok)?{...meta,rounds:m.rounds.map(r=>{const by=v=>int(v)&&v<n?v:-1,gb=by(r.greenBy),ab=by(r.acornBy);const sit=n===5&&by(r.sit)>=0&&r.raw[r.sit]===0?r.sit:-1;return loraRound(r.raw,r.bodky,!!r.green,!!r.acorn,r.green?gb:-1,r.acorn?ab:-1,sit)})}:null;
+    return m.rounds.every(ok)?{...meta,rounds:m.rounds.map(r=>{const by=v=>int(v)&&v<n?v:-1,gb=by(r.greenBy),ab=by(r.acornBy);const foul=by(r.foul),sit=n===5&&by(r.sit)>=0&&(r.raw[r.sit]===0||foul===r.sit)?r.sit:-1;return loraRound(r.raw,r.bodky,!!r.green,!!r.acorn,r.green?gb:-1,r.acorn?ab:-1,sit,foul)})}:null;
   }
   const g=GAMES[m.game],arr=(a,c)=>Array.isArray(a)&&a.length===n&&a.every((v,i)=>int(v)||(i===c&&(v===g.close||v===g.hand)));
   if(!m.rounds.every(r=>r&&int(r.closer)&&r.closer<n&&arr(r.pts,r.closer)&&arr(r.raw,r.closer)))return null;
@@ -399,13 +410,14 @@ app.addEventListener('click',e=>{
   if(a==='new'){const g=GAMES.zolik;S.setup={game:'zolik',count:g.def,names:[],rounds:g.rounds,double:true};return go('setup')}
   if(a==='pick'&&S.setup.game!==v){S.setup.game=v;S.setup.count=GAMES[v].def;S.setup.err=''}
   if(a==='durch'){S.draft.raw=m.players.map((_,i)=>i===+v?'0':'');S.draft.err=''}
+  if(a==='foul'){S.draft.foul=S.draft.foul===+v?-1:+v;S.draft.open=null;S.draft.err=''}
   if(a==='score')S.draft.open=S.draft.open===+v?null:+v;
   if(a==='zero'){S.draft.raw[S.draft.open]='0';S.draft.err=''}
   if(a==='step'){
     const d=S.draft,x=loraDerive(d),i=d.open;
     d.raw[i]=String(Math.min(loraRoom(d,i),Math.max(0,(x.vals[i]||0)+Number(v)*loraStep(d))));d.err='';
   }
-  if(a==='clear'){S.draft.raw=m.players.map(()=>'');S.draft.err=''}
+  if(a==='clear'){S.draft.foul=-1;S.draft.raw=m.players.map(()=>'');S.draft.err=''}
   if(a==='call'){
     const d=S.draft,k=v[0],i=Number(v.slice(1));d.err='';
     if(k==='b')d.bodky=d.bodky.includes(i)?d.bodky.filter(x=>x!==i):[...d.bodky,i];
@@ -426,7 +438,7 @@ app.addEventListener('click',e=>{
     if(!x.done)d.err=x.msg||'Zadaj body.';
     else{
       const raw=x.durch>=0?x.vals.map((_,i)=>i===x.durch?x.max:0):x.vals;
-      const r=loraRound(raw,d.bodky,d.green,d.acorn,d.greenBy,d.acornBy,d.sit);
+      const r=loraRound(raw,d.bodky,d.green,d.acorn,d.greenBy,d.acornBy,d.sit,d.foul??-1);
       if(S.edit==null)m.rounds.push(r);else m.rounds[S.edit]=r;
       newDraft(m,null);
       if(over(m))return finish();
