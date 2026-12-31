@@ -7,3 +7,11 @@ Počítadlo skóre pre rodinné hry. Žolík (2–5 hráčov) a lora (4–5 hrá
 - `index.html` bez buildu, ikona GitHubu z Font Awesome (CDN)
 - verzia a metadáta v `app.json`
 - história v `localStorage`, export a import v JSON
+
+## Prispievanie
+
+Zmeny idú cez pull request z vetvy `feature/*`, prepojený na issue (napr. `Closes #12`).
+
+## Licencia
+
+[MIT](LICENSE)
