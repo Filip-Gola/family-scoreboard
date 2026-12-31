@@ -141,13 +141,13 @@ function statsTable(game,matches,names,withWins){
 function cell(m,r,i){
   const v=r.pts[i];
   if(m.game==='lora'&&r.sit===i)return `<span class="icons">${ICON.d}</span>–`;
-  if(m.game!=='lora')return r.closer===i?(r.hand?'★':'✓')+(v?' '+v:''):v;
+  if(m.game!=='lora')return r.closer===i?(r.hand?ICON.s:'✓')+(v?' '+v:''):v;
   const icons=(r.durch<0&&r.bodky.includes(i)?ICON.b:'')+(r.greenBy===i?ICON.g:'')+(r.acornBy===i?ICON.a:'');
-  return (icons?`<span class="icons">${icons}</span>`:'')+(r.durch===i?'D ':'')+v;
+  return (icons?`<span class="icons">${icons}</span>`:'')+(r.durch===i?ICON.s+' ':'')+v;
 }
 function scoreTable(m,editable){
   const t=totals(m),min=Math.min(...t),lora=m.game==='lora';
-  const legend=lora?`${m.players.length===5?ICON.d+' dealer čaká · ':''}${ICON.b} bodka · ${ICON.g} zelený · ${ICON.a} žaluďový · D durch · presne 100 = -20`:'✓ zavrel · ★ z ruky';
+  const legend=lora?`${m.players.length===5?ICON.d+' dealer čaká · ':''}${ICON.b} bodka · ${ICON.g} zelený · ${ICON.a} žaluďový · ${ICON.s} durch · presne 100 = -20`:`✓ zavrel · ${ICON.s} z ruky`;
   return `<div class="sc"><table><thead><tr><th>#</th>${m.players.map(p=>`<th>${esc(p)}</th>`).join('')}</tr></thead><tbody>`+
   m.rounds.map((r,k)=>`<tr ${editable?`data-a="edit" data-v="${k}" tabindex="0"`:''}><td>${k+1}.${lora&&r.green&&!(r.greenBy>=0)?ICON.g:''}${lora&&r.acorn&&!(r.acornBy>=0)?ICON.a:''}</td>${r.pts.map((_,i)=>`<td>${cell(m,r,i)}</td>`).join('')}</tr>`).join('')+
   `</tbody><tfoot><tr><td>∑</td>${t.map(v=>`<td class="${lora&&v>GAMES.lora.limit?'lost':m.rounds.length&&v===min?'win':''}">${v}</td>`).join('')}</tr></tfoot></table></div><div class="mut">${legend}${editable&&m.rounds.length?' · ťukni na kolo a uprav ho':''}</div>`;
@@ -181,6 +181,7 @@ const loraRoom=(d,i)=>Math.max(0,loraMax(d)-d.raw.reduce((a,x,j)=>a+(j===i?0:Num
 const loraStatus=(m,x)=>x.durch>=0?`Durch: ${m.players[x.durch]}. Ostatní po ${x.max}.`:x.done?`Rozdelených ${x.max} z ${x.max}.`:x.msg;
 // Ikony hlásení: bodka, list (zelený vyšník), žaluď.
 const ICON={
+  s:'<svg class="ic" viewBox="0 0 24 24" role="img" aria-label="hviezda"><path d="M12 1.500l3.1 6.6 7.200.9-5.300 5 1.400 7.200L12 17.600l-6.400 3.600L7 14 1.700 9l7.200-.9z" fill="#f2b600" stroke="#b98500" stroke-width="1" stroke-linejoin="round"/></svg>',
   d:'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="11" height="15" rx="2" transform="rotate(-12 8 12)" fill="#8aa0c8"/><rect x="9" y="4" width="12" height="16" rx="2" fill="#fff" stroke="#555"/><path d="M15 9c1.500-2 4 0 2.500 2L15 14l-2.500-3c-1.500-2 1-4 2.500-2z" fill="#c8342c"/></svg>',
   b:'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg>',
   g:'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4C10 4 4 9 4 16c0 1.500.3 2.700.8 3.700C6 14 10 11 15 9c-4 3-7 6-8.500 11.500C8 21 9.500 21 11 21c7 0 9-8 9-17z" fill="#2e9e4f"/></svg>',
@@ -252,7 +253,7 @@ play(){
     <input type="range" min="0" max="${x.max}" step="${loraStep(d)}" data-pts="${i}" value="${x.vals[i]||0}" aria-label="Body hráča ${esc(p)}">
     <button class="mini" data-a="step" data-v="-1" aria-label="Ubrať bod">−</button>
     <button class="mini" data-a="zero">0</button>
-    <button class="mini" data-a="durch" data-v="${i}">Durch</button>`:''}</div>`}`).join('')}</div>
+    <button class="mini" data-a="durch" data-v="${i}">${ICON.s} Durch</button>`:''}</div>`}`).join('')}</div>
     <div class="row" style="justify-content:space-between"><span class="mut" id="status" role="status">${esc(loraStatus(m,x))}</span><button class="mini" data-a="clear">Vynulovať</button></div>`)(loraDerive(d))}`;
   }else if(showForm){
     fields=`<div class="row" style="margin-bottom:8px">${ICON.d}<span>Rozdáva: <strong>${esc(m.players[dealer])}</strong></span></div><div class="mut" style="margin-bottom:8px">Zapíš body. Kto zavrel, nechá pole prázdne (dostane -25, z ruky -50).</div>
