@@ -96,7 +96,7 @@ function loraRound(raw,bodky,green,acorn,greenBy=-1,acornBy=-1,sit=-1){
   bodky=bodky.filter(i=>i!==sit);
   const max=loraMax({green,acorn}),durch=raw.indexOf(max);
   const pts=raw.map((v,i)=>i===sit?0:durch>=0?(i===durch?0:max):!bodky.includes(i)?v:v===0?-10:v*2);
-  return{raw:raw.slice(),bodky:bodky.slice(),green,acorn,greenBy,acornBy,sit,durch,pts};
+  return{raw:raw.map((v,i)=>i===sit?0:v),bodky:bodky.slice(),green,acorn,greenBy,acornBy,sit,durch,pts};
 }
 // Priebežné súčty po kolách. V Lore presne 100 bodov znamená -20.
 function running(m){
@@ -337,6 +337,8 @@ async function exportJson(){
 function clean(m){
   if(!m||!Object.hasOwn(GAMES,m.game)||!Array.isArray(m.players)||!Array.isArray(m.rounds))return null;
   const n=m.players.length,int=v=>Number.isInteger(v)&&v>=0;
+  // Staršie zálohy majú pri čakajúcom dealerovi namiesto 0 prázdnu hodnotu.
+  if(m.game==='lora')m={...m,rounds:m.rounds.map(r=>r&&Array.isArray(r.raw)?{...r,raw:r.raw.map((v,i)=>i===r.sit&&v===''?0:v)}:r)};
   if(n<(m.game==='lora'?3:GAMES[m.game].min)||n>GAMES[m.game].max||!m.players.every(p=>typeof p==='string'&&p&&p.length<=20)||new Set(m.players).size!==n||!m.rounds.length)return null;
   const meta={id:typeof m.id==='string'?m.id:undefined,date:Number.isFinite(m.date)?m.date:undefined,game:m.game,players:m.players.slice(),done:true};
   if(m.game==='lora'){
