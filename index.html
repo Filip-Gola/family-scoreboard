@@ -186,8 +186,8 @@ const ICON={
   b:'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg>',
   g:'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4C10 4 4 9 4 16c0 1.500.3 2.700.8 3.700C6 14 10 11 15 9c-4 3-7 6-8.500 11.500C8 21 9.500 21 11 21c7 0 9-8 9-17z" fill="#2e9e4f"/></svg>',
   a:'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14c0 6-4 9-7 11-3-2-7-5-7-11z" fill="#c8872f"/><path d="M4 11c0-4 3-6 7-6V2h2v3c4 0 7 2 7 6z" fill="#7a4a1c"/></svg>'};
-// Dealer začína prvým hráčom a po každom kole sa posúva.
-const dealerOf=(m,k)=>k%m.players.length;
+// Dealer začína hráčom m.first (predvolene prvým) a po každom kole sa posúva.
+const dealerOf=(m,k)=>((m.first||0)+k)%m.players.length;
 // Pri Lore v piatich dealer kolo nehrá.
 const sitOf=(m,k)=>m.game==='lora'&&m.players.length===5?dealerOf(m,k):-1;
 const shown=v=>v===''?'–':v;
@@ -372,8 +372,8 @@ function finish(){
   const m=S.match;m.done=true;m.date=Date.now();m.id=m.date.toString(36)+Math.random().toString(36).slice(2,8);
   S.history.push(JSON.parse(JSON.stringify(m)));go('result');
 }
-function start(game,players,total,double){
-  S.match={game,players,total,double,rounds:[],done:false};newDraft(S.match,null);go('play');
+function start(game,players,total,double,first=0){
+  S.match={game,players,total,double,first,rounds:[],done:false};newDraft(S.match,null);go('play');
 }
 
 app.addEventListener('input',e=>{
@@ -454,7 +454,7 @@ app.addEventListener('click',e=>{
   if(a==='export')return exportJson();
   if(a==='import')return document.getElementById('file').click();
   if(a==='copy'){navigator.clipboard.writeText(json).then(()=>{note='Skopírované.';render()},()=>{note='Kopírovanie zlyhalo, označ text ručne.';render()});return}
-  if(a==='again')return start(m.game,m.players.slice(),m.total,m.double);
+  if(a==='again')return start(m.game,m.players.slice(),m.total,m.double,dealerOf(m,m.rounds.length));
   render();
 });
 
