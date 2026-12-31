@@ -40,6 +40,10 @@ Na začiatku kola.
 
 Hráč, ktorý zoberie všetky body v kole, zahral durch. Dostane 0 a všetci ostatní dostanú plný počet bodov (20, 24, 28 alebo 40). Durch ruší nahlásené bodky.
 
+## Faul
+
+Napríklad keď hráč neprizná farbu alebo zle rozdá karty. Vinník dostane maximum bodov v kole (20, 24, 28 alebo 40), ostatní 0. Nahlásené bodky v tom kole neplatia. Faul môže dostať aj dealer, ktorý v piatich nehrá. Kolo sa počíta a dealer sa posúva ďalej.
+
 ## Koniec hry
 
 - Hra končí, keď niekto získa **viac ako 100** bodov.
@@ -48,6 +52,8 @@ Hráč, ktorý zoberie všetky body v kole, zahral durch. Dostane 0 a všetci os
 - Ak má hráč **presne 100** bodov, odráta sa mu 20.
 
 ## Zápis v aplikácii
+
+Faul sa zapíše ťuknutím na píšťalku pri hráčovi a potom „Zapísať kolo“.
 
 1. Ikonkami pri hráčovi sa nahlási bodka, zelený vyšník (list) alebo žaluďový vyšník (žaluď).
 2. Po ťuknutí na skóre sa otvorí slider. Zapisujú sa body z kariet pred zdvojnásobením za bodku.
