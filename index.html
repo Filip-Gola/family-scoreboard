@@ -4,13 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Family Scoreboard</title>
-<meta name="claude:search" content="Počítadlo skóre pre kartové hry: žolík pre 2 až 5 hráčov a lora pre 3 až 5 hráčov. Zapisujú sa body po každom kole, na konci sa vyhodnotí víťaz a zobrazia sa štatistiky. Card game score keeper, rummy scorecard.">
+<meta name="claude:search" content="Počítadlo skóre pre kartové hry: žolík pre 2 až 5 hráčov a lora pre 4 až 5 hráčov. Zapisujú sa body po každom kole, na konci sa vyhodnotí víťaz a zobrazia sa štatistiky. Card game score keeper, rummy scorecard.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/fontawesome.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/brands.min.css">
 <style>
 :root{--bg:#f4f1ea;--card:#fff;--tx:#1f2420;--mut:#6b716c;--ac:#1d6b4a;--acTx:#fff;--line:#ddd8cc;--bad:#b3372f}
 @media (prefers-color-scheme:dark){:root{--bg:#131815;--card:#1d2420;--tx:#e8ebe7;--mut:#98a29b;--ac:#4cbf8b;--acTx:#08130d;--line:#323b35;--bad:#ef7d73}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,sans-serif}
-main{max-width:640px;margin:0 auto;padding:16px 14px 40px}
+main{max-width:640px;margin:0 auto;padding:16px 14px 20px}
 h1{font-size:1.4rem;margin:4px 0 14px}h2{font-size:1.05rem;margin:0 0 10px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
 button,input,textarea{font:inherit;color:inherit}textarea{background:var(--bg);border:1px solid var(--line);border-radius:10px;font:12px monospace;margin-bottom:8px}
@@ -64,15 +66,22 @@ label.chk{display:flex;gap:8px;align-items:center;min-height:40px}
 .col .call.on{background:var(--bg)}
 .icons{display:block;font-size:.8rem;line-height:1.1}
 .lost{color:var(--bad)}.hero .rest li.out{background:#b3372fcc}
+.col .deal{height:1.3em;font-size:1.1rem}.col .wait{padding:10px 0;color:var(--mut);font-size:.85rem}
+footer{display:flex;justify-content:center;gap:14px;padding:0 14px 24px;color:var(--mut);font-size:.85rem}
+footer a{color:inherit;display:inline-flex;align-items:center;gap:6px}footer i{font-size:1.2rem}
 </style>
 </head>
 <body>
 <main id="app"></main>
+<footer>
+  <a id="repo" href="https://github.com/Filip-Gola/family-scoreboard" target="_blank" rel="noopener"><i class="fa-brands fa-github" aria-hidden="true"></i> GitHub</a>
+  <span id="version"></span>
+</footer>
 <script>
 const KEY='karty-v1';
 // Ďalšie hry sa pridajú sem.
 const GAMES={zolik:{name:'Žolík',min:2,max:5,def:3,rounds:10,close:-25,hand:-50},
-  lora:{name:'Lora',min:3,max:5,def:4,limit:100}};
+  lora:{name:'Lora',min:4,max:5,def:4,limit:100}};
 let S={view:'home',match:null,history:[],setup:null,edit:null,draft:null,ask:null};
 try{const d=JSON.parse(localStorage.getItem(KEY));if(d)S=Object.assign(S,d)}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -83,10 +92,11 @@ function go(v){S.view=v;S.open=null;note='';json='';S.ask=null;render();scrollTo
 // Lora: maximum bodov v kole podľa nahlásených vyšníkov.
 const loraMax=r=>r.green&&r.acorn?40:r.green?28:r.acorn?24:20;
 // Body kola z kariet: durch a bodky sa prepočítajú tu.
-function loraRound(raw,bodky,green,acorn,greenBy=-1,acornBy=-1){
+function loraRound(raw,bodky,green,acorn,greenBy=-1,acornBy=-1,sit=-1){
+  bodky=bodky.filter(i=>i!==sit);
   const max=loraMax({green,acorn}),durch=raw.indexOf(max);
-  const pts=raw.map((v,i)=>durch>=0?(i===durch?0:max):!bodky.includes(i)?v:v===0?-10:v*2);
-  return{raw:raw.slice(),bodky:bodky.slice(),green,acorn,greenBy,acornBy,durch,pts};
+  const pts=raw.map((v,i)=>i===sit?0:durch>=0?(i===durch?0:max):!bodky.includes(i)?v:v===0?-10:v*2);
+  return{raw:raw.slice(),bodky:bodky.slice(),green,acorn,greenBy,acornBy,sit,durch,pts};
 }
 // Priebežné súčty po kolách. V Lore presne 100 bodov znamená -20.
 function running(m){
@@ -106,6 +116,7 @@ function playerStats(matches,name){
   for(const m of matches){
     const i=m.players.indexOf(name);if(i<0)continue;
     for(const r of m.rounds){
+      if(r.sit===i)continue;
       x.n++;x.sum+=r.pts[i];
       if(m.game==='lora'){
         if(r.durch===i)x.durch++;
@@ -129,13 +140,14 @@ function statsTable(game,matches,names,withWins){
 }
 function cell(m,r,i){
   const v=r.pts[i];
+  if(m.game==='lora'&&r.sit===i)return `<span class="icons">${ICON.d}</span>–`;
   if(m.game!=='lora')return r.closer===i?(r.hand?'★':'✓')+(v?' '+v:''):v;
   const icons=(r.durch<0&&r.bodky.includes(i)?ICON.b:'')+(r.greenBy===i?ICON.g:'')+(r.acornBy===i?ICON.a:'');
   return (icons?`<span class="icons">${icons}</span>`:'')+(r.durch===i?'D ':'')+v;
 }
 function scoreTable(m,editable){
   const t=totals(m),min=Math.min(...t),lora=m.game==='lora';
-  const legend=lora?`${ICON.b} bodka · ${ICON.g} zelený · ${ICON.a} žaluďový · D durch · presne 100 = -20`:'✓ zavrel · ★ z ruky';
+  const legend=lora?`${m.players.length===5?ICON.d+' dealer čaká · ':''}${ICON.b} bodka · ${ICON.g} zelený · ${ICON.a} žaluďový · D durch · presne 100 = -20`:'✓ zavrel · ★ z ruky';
   return `<div class="sc"><table><thead><tr><th>#</th>${m.players.map(p=>`<th>${esc(p)}</th>`).join('')}</tr></thead><tbody>`+
   m.rounds.map((r,k)=>`<tr ${editable?`data-a="edit" data-v="${k}" tabindex="0"`:''}><td>${k+1}.${lora&&r.green&&!(r.greenBy>=0)?ICON.g:''}${lora&&r.acorn&&!(r.acornBy>=0)?ICON.a:''}</td>${r.pts.map((_,i)=>`<td>${cell(m,r,i)}</td>`).join('')}</tr>`).join('')+
   `</tbody><tfoot><tr><td>∑</td>${t.map(v=>`<td class="${lora&&v>GAMES.lora.limit?'lost':m.rounds.length&&v===min?'win':''}">${v}</td>`).join('')}</tr></tfoot></table></div><div class="mut">${legend}${editable&&m.rounds.length?' · ťukni na kolo a uprav ho':''}</div>`;
@@ -144,20 +156,21 @@ function scoreTable(m,editable){
 // Lora: z ručne zadaných hodnôt ('' = nezadané) dopočíta zvyšok.
 // Jediná zadaná 0 (bez čiastočných bodov) je durch: ostatní dostanú maximum.
 function loraDerive(d){
-  const max=loraMax(d),vals=d.raw.map(x=>x===''?'':Number(x));
-  const out={max,vals,durch:-1,msg:'',done:false},set=vals.filter(v=>v!=='');
+  const max=loraMax(d),vals=d.raw.map((x,i)=>i===d.sit||x===''?'':Number(x));
+  const playing=vals.map((_,i)=>i).filter(i=>i!==d.sit);
+  const out={max,vals,durch:-1,msg:'',done:false},set=playing.map(i=>vals[i]).filter(v=>v!=='');
   if(set.some(v=>!Number.isInteger(v)||v<0||v>max)){out.msg=`Body musia byť celé čísla od 0 do ${max}.`;return out}
   if(set.some(v=>v%loraStep(d))){out.msg='Pri 40 bodoch sa zadávajú len párne čísla.';return out}
   const partial=set.some(v=>v>0&&v<max),zeros=set.filter(v=>v===0).length,full=set.filter(v=>v===max).length;
   if(!partial&&zeros===1){
-    out.durch=vals.indexOf(0);out.vals=vals.map((_,i)=>i===out.durch?0:max);out.done=true;return out;
+    out.durch=vals.indexOf(0);out.vals=vals.map((_,i)=>i===d.sit?'':i===out.durch?0:max);out.done=true;return out;
   }
   if(!partial&&full&&!zeros){out.msg='Durch: ťukni na Durch pri hráčovi, ktorý ho zahral.';return out}
-  const sum=set.reduce((a,v)=>a+v,0),rest=max-sum,free=vals.length-set.length;
+  const sum=set.reduce((a,v)=>a+v,0),rest=max-sum,free=playing.length-set.length;
   if(rest<0){out.msg=`Súčet ${sum} je viac ako ${max}.`;return out}
   if(free===1&&rest===max){out.msg='Pri durchu má 0 iba jeden hráč.';return out}
-  if(rest===0||free===1)out.vals=vals.map(v=>v===''?rest:v);
-  out.done=out.vals.every(v=>v!=='')&&(rest===0||free===1);
+  if(rest===0||free===1)out.vals=vals.map((v,i)=>i!==d.sit&&v===''?rest:v);
+  out.done=rest===0||free===1;
   if(!out.done)out.msg=`Rozdelené ${sum} z ${max}.`;
   return out;
 }
@@ -168,14 +181,20 @@ const loraRoom=(d,i)=>Math.max(0,loraMax(d)-d.raw.reduce((a,x,j)=>a+(j===i?0:Num
 const loraStatus=(m,x)=>x.durch>=0?`Durch: ${m.players[x.durch]}. Ostatní po ${x.max}.`:x.done?`Rozdelených ${x.max} z ${x.max}.`:x.msg;
 // Ikony hlásení: bodka, list (zelený vyšník), žaluď.
 const ICON={
+  d:'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="11" height="15" rx="2" transform="rotate(-12 8 12)" fill="#8aa0c8"/><rect x="9" y="4" width="12" height="16" rx="2" fill="#fff" stroke="#555"/><path d="M15 9c1.500-2 4 0 2.500 2L15 14l-2.500-3c-1.500-2 1-4 2.500-2z" fill="#c8342c"/></svg>',
   b:'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg>',
   g:'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4C10 4 4 9 4 16c0 1.500.3 2.700.8 3.700C6 14 10 11 15 9c-4 3-7 6-8.500 11.500C8 21 9.500 21 11 21c7 0 9-8 9-17z" fill="#2e9e4f"/></svg>',
   a:'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14c0 6-4 9-7 11-3-2-7-5-7-11z" fill="#c8872f"/><path d="M4 11c0-4 3-6 7-6V2h2v3c4 0 7 2 7 6z" fill="#7a4a1c"/></svg>'};
+// Dealer začína prvým hráčom a po každom kole sa posúva.
+const dealerOf=(m,k)=>k%m.players.length;
+// Pri Lore v piatich dealer kolo nehrá.
+const sitOf=(m,k)=>m.game==='lora'&&m.players.length===5?dealerOf(m,k):-1;
 const shown=v=>v===''?'–':v;
 // Prepíše skóre a otvorený slider bez prekreslenia, aby neprerušil ťahanie.
 function loraSync(active){
   const m=S.match,d=S.draft,x=loraDerive(d);
   app.querySelectorAll('.col').forEach((col,i)=>{
+    if(i===d.sit)return;
     col.classList.toggle('auto',d.raw[i]===''&&x.vals[i]!=='');
     col.querySelector('.score').textContent=shown(x.vals[i]);
     const r=col.querySelector('input');if(r&&r!==active)r.value=x.vals[i]||0;
@@ -184,10 +203,10 @@ function loraSync(active){
 }
 
 function newDraft(m,k){
-  const r=k==null?null:m.rounds[k];
+  const r=k==null?null:m.rounds[k],sit=r?r.sit??-1:sitOf(m,m.rounds.length);
   S.edit=k;
   if(m.game==='lora'){
-    S.draft=r?{green:r.green,acorn:r.acorn,greenBy:r.greenBy??-1,acornBy:r.acornBy??-1,bodky:r.bodky.slice(),raw:r.raw.map((v,i)=>r.durch<0?String(v):i===r.durch?'0':'')}:{green:false,acorn:false,greenBy:-1,acornBy:-1,bodky:[],raw:m.players.map(()=>'')};
+    S.draft=r?{sit,green:r.green,acorn:r.acorn,greenBy:r.greenBy??-1,acornBy:r.acornBy??-1,bodky:r.bodky.slice(),raw:r.raw.map((v,i)=>r.durch<0?String(v):i===r.durch?'0':'')}:{sit,green:false,acorn:false,greenBy:-1,acornBy:-1,bodky:[],raw:m.players.map(()=>'')};
     return;
   }
   S.draft=r?{hand:r.hand,raw:r.raw.map((v,i)=>i!==r.closer&&v?String(v):'')}:{hand:false,raw:m.players.map(()=>'')};
@@ -219,23 +238,25 @@ play(){
   const m=S.match;if(!m)return views.home();
   const d=S.draft,editing=S.edit!=null,lora=m.game==='lora',showForm=editing||(lora?!over(m):m.rounds.length<m.total);
   const title=editing?`Úprava kola ${S.edit+1}`:`Kolo ${m.rounds.length+1}${lora?'':` z ${m.total}`}`;
+  const dealer=lora&&d.sit>=0?d.sit:dealerOf(m,editing?S.edit:m.rounds.length);
   let fields='';
   if(showForm&&lora){
     const last=m.players.length-1;
     fields=`<div class="mut" style="margin-bottom:8px">Hlásenia: ${ICON.b} bodka · ${ICON.g} zelený ×2 · ${ICON.a} žaluďový ×2</div>
     <div class="mut">Body z kariet, spolu <strong>${loraMax(d)}</strong>. Ťukni na skóre.</div>
     ${(x=>`<div class="sliders">${m.players.map((p,i)=>`<div class="col${d.raw[i]===''&&x.vals[i]!==''?' auto':''}"><span class="name">${esc(p)}</span>
-    ${[['b','Bodka',d.bodky.includes(i)],['g','Zelený vyšník',d.greenBy===i],['a','Žaluďový vyšník',d.acornBy===i]].map(([k,l,on])=>`<button class="call${on?' on':''}" data-a="call" data-v="${k}${i}" aria-pressed="${on}" aria-label="${l}: ${esc(p)}" title="${l}">${ICON[k]}</button>`).join('')}
+    <span class="deal">${i===dealer?ICON.d:''}</span>
+    ${i===d.sit?'<span class="wait">čaká</span></div>':`    ${[['b','Bodka',d.bodky.includes(i)],['g','Zelený vyšník',d.greenBy===i],['a','Žaluďový vyšník',d.acornBy===i]].map(([k,l,on])=>`<button class="call${on?' on':''}" data-a="call" data-v="${k}${i}" aria-pressed="${on}" aria-label="${l}: ${esc(p)}" title="${l}">${ICON[k]}</button>`).join('')}
     <button class="score${d.open===i?' on':''}" data-a="score" data-v="${i}" aria-expanded="${d.open===i}" aria-label="Skóre hráča ${esc(p)}">${shown(x.vals[i])}</button>
     ${d.open===i?`<button class="mini" data-a="step" data-v="1" aria-label="Pridať bod">+</button>
     <input type="range" min="0" max="${x.max}" step="${loraStep(d)}" data-pts="${i}" value="${x.vals[i]||0}" aria-label="Body hráča ${esc(p)}">
     <button class="mini" data-a="step" data-v="-1" aria-label="Ubrať bod">−</button>
     <button class="mini" data-a="zero">0</button>
-    <button class="mini" data-a="durch" data-v="${i}">Durch</button>`:''}</div>`).join('')}</div>
+    <button class="mini" data-a="durch" data-v="${i}">Durch</button>`:''}</div>`}`).join('')}</div>
     <div class="row" style="justify-content:space-between"><span class="mut" id="status" role="status">${esc(loraStatus(m,x))}</span><button class="mini" data-a="clear">Vynulovať</button></div>`)(loraDerive(d))}`;
   }else if(showForm){
-    fields=`<div class="mut" style="margin-bottom:8px">Zapíš body. Kto zavrel, nechá pole prázdne (dostane -25, z ruky -50).</div>
-    ${m.players.map((p,i)=>`<div class="f"><label for="p${i}">${esc(p)}</label><input type="number" id="p${i}" data-pts="${i}" inputmode="numeric" min="0" placeholder="body" value="${esc(d.raw[i])}"></div>`).join('')}
+    fields=`<div class="row" style="margin-bottom:8px">${ICON.d}<span>Rozdáva: <strong>${esc(m.players[dealer])}</strong></span></div><div class="mut" style="margin-bottom:8px">Zapíš body. Kto zavrel, nechá pole prázdne (dostane -25, z ruky -50).</div>
+    ${m.players.map((p,i)=>`<div class="f"><label for="p${i}">${esc(p)} ${i===dealer?ICON.d:''}</label><input type="number" id="p${i}" data-pts="${i}" inputmode="numeric" min="0" placeholder="body" value="${esc(d.raw[i])}"></div>`).join('')}
     <label class="chk"><input type="checkbox" id="hand" ${d.hand?'checked':''}> Zavrel z ruky</label>`;
   }
   const form=!showForm?'':`<div class="card"><h2>${title}</h2>${fields}
@@ -315,11 +336,11 @@ async function exportJson(){
 function clean(m){
   if(!m||!Object.hasOwn(GAMES,m.game)||!Array.isArray(m.players)||!Array.isArray(m.rounds))return null;
   const n=m.players.length,int=v=>Number.isInteger(v)&&v>=0;
-  if(n<GAMES[m.game].min||n>GAMES[m.game].max||!m.players.every(p=>typeof p==='string'&&p&&p.length<=20)||new Set(m.players).size!==n||!m.rounds.length)return null;
+  if(n<(m.game==='lora'?3:GAMES[m.game].min)||n>GAMES[m.game].max||!m.players.every(p=>typeof p==='string'&&p&&p.length<=20)||new Set(m.players).size!==n||!m.rounds.length)return null;
   const meta={id:typeof m.id==='string'?m.id:undefined,date:Number.isFinite(m.date)?m.date:undefined,game:m.game,players:m.players.slice(),done:true};
   if(m.game==='lora'){
     const ok=r=>r&&Array.isArray(r.raw)&&r.raw.length===n&&r.raw.every(int)&&r.raw.reduce((a,v)=>a+v,0)===loraMax(r)&&Array.isArray(r.bodky)&&r.bodky.every(i=>int(i)&&i<n)&&new Set(r.bodky).size===r.bodky.length;
-    return m.rounds.every(ok)?{...meta,rounds:m.rounds.map(r=>{const by=v=>int(v)&&v<n?v:-1,gb=by(r.greenBy),ab=by(r.acornBy);return loraRound(r.raw,r.bodky,!!r.green,!!r.acorn,r.green?gb:-1,r.acorn?ab:-1)})}:null;
+    return m.rounds.every(ok)?{...meta,rounds:m.rounds.map(r=>{const by=v=>int(v)&&v<n?v:-1,gb=by(r.greenBy),ab=by(r.acornBy);const sit=n===5&&by(r.sit)>=0&&r.raw[r.sit]===0?r.sit:-1;return loraRound(r.raw,r.bodky,!!r.green,!!r.acorn,r.green?gb:-1,r.acorn?ab:-1,sit)})}:null;
   }
   const g=GAMES[m.game],arr=(a,c)=>Array.isArray(a)&&a.length===n&&a.every((v,i)=>int(v)||(i===c&&(v===g.close||v===g.hand)));
   if(!m.rounds.every(r=>r&&int(r.closer)&&r.closer<n&&arr(r.pts,r.closer)&&arr(r.raw,r.closer)))return null;
@@ -404,7 +425,7 @@ app.addEventListener('click',e=>{
     if(!x.done)d.err=x.msg||'Zadaj body.';
     else{
       const raw=x.durch>=0?x.vals.map((_,i)=>i===x.durch?x.max:0):x.vals;
-      const r=loraRound(raw,d.bodky,d.green,d.acorn,d.greenBy,d.acornBy);
+      const r=loraRound(raw,d.bodky,d.green,d.acorn,d.greenBy,d.acornBy,d.sit);
       if(S.edit==null)m.rounds.push(r);else m.rounds[S.edit]=r;
       newDraft(m,null);
       if(over(m))return finish();
@@ -439,9 +460,16 @@ app.addEventListener('click',e=>{
 // Po úprave posledného kola môže byť hra plná a ešte nevyhodnotená.
 if(!views[S.view]||S.view==='setup')S.view='home';
 if(S.draft&&!S.draft.raw)S.draft=null;
-if(S.match&&!S.draft)newDraft(S.match,null);
+if(S.match&&(!S.draft||S.draft.sit===undefined&&S.match.game==='lora'&&S.edit==null))newDraft(S.match,null);
 if(S.match&&S.match.done&&S.view==='play')S.view='result';
 render();
+
+// Metadáta z app.json. Pri otvorení súboru z disku sa nenačítajú a verzia ostane prázdna.
+fetch('app.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(info=>{
+  if(!info)return;
+  if(info.version)document.getElementById('version').textContent='v'+info.version;
+  if(typeof info.repository==='string'&&info.repository.startsWith('https://'))document.getElementById('repo').href=info.repository;
+}).catch(()=>{});
 </script>
 </body>
 </html>

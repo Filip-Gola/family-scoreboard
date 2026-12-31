@@ -2,7 +2,11 @@
 
 Štichová hra, štich berie vyššia karta.
 
-Počet hráčov v aplikácii: 3 až 5.
+Počet hráčov v aplikácii: 4 až 5. V jednom kole hrajú najviac štyria.
+
+## Dealer
+
+Dealer rozdáva karty. Prvý je prvý hráč v zozname a po každom kole sa posúva na ďalšieho. Pri piatich hráčoch dealer v danom kole nehrá a nezískava body.
 
 ## Bodované karty
 
