@@ -6,7 +6,7 @@ Počet hráčov v aplikácii: 4 až 5. V jednom kole hrajú najviac štyria.
 
 ## Dealer
 
-Dealer rozdáva karty. Prvý je prvý hráč v zozname a po každom kole sa posúva na ďalšieho. Pri piatich hráčoch dealer v danom kole nehrá a nezískava body.
+Dealer rozdáva karty. Prvý je prvý hráč v zozname a po každom kole sa posúva na ďalšieho. Pri odvete s rovnakými hráčmi pokračuje ďalší po dealerovi posledného kola. Pri piatich hráčoch dealer v danom kole nehrá a nezískava body.
 
 ## Bodované karty
 

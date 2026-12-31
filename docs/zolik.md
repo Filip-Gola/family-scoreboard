@@ -4,7 +4,7 @@ Počet hráčov: 2 až 5. Všetci hrajú naraz.
 
 ## Dealer
 
-Dealer rozdáva karty. Prvý je prvý hráč v zozname a po každom kole sa posúva na ďalšieho. Je to len označenie, dealer hrá ako ostatní.
+Dealer rozdáva karty. Prvý je prvý hráč v zozname a po každom kole sa posúva na ďalšieho. Pri odvete s rovnakými hráčmi pokračuje ďalší po dealerovi posledného kola. Je to len označenie, dealer hrá ako ostatní.
 
 ## Priebeh
 
